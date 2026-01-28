@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
+#
+# SPDX-License-Identifier: EUPL-1.2
+---
+spec:
+  inputs:
+    version:
+      description: |
+        Version number, e.g. `1.2.3`. Must be in format `<major>.<minor>.<patch>`.
+        Keep at `0.0.0` unless you're in the process of creating a release.
+      type: string
+      regex: ^([0]|([1-9]\d*))\.([0]|([1-9]\d*))\.([0]|([1-9]\d*))$
+      default: 0.0.0
+    issue:
+      description: |
+        The number of an issue which should be closed by the release MR.
+      type: string
+      regex: ^\d*$
+      default: ''
+---
+
+create-release-mr:
+  stage: release
+  image: git.opentalk.dev:5050/opentalk/ci/templates/release-creation:dev
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'web'
+  before_script:
+    - git config --global user.name "OpenTalk Release CI Automation"
+    - git config --global user.email mail@opentalk.eu
+  script:
+    - echo "Creating release MR for version $[[ inputs.version ]]"
+
+    - major=$(echo $[[ inputs.version ]] | cut -d . -f 1)
+    - minor=$(echo $[[ inputs.version ]] | cut -d . -f 2)
+    - patch=$(echo $[[ inputs.version ]] | cut -d . -f 3)
+
+    - SOURCE_BRANCH=prepare-v$[[ inputs.version ]]
+    - TARGET_BRANCH=release/v${major}.${minor}.x
+    - 'echo Source branch: "${SOURCE_BRANCH}"'
+    - 'echo Target branch: "${TARGET_BRANCH}"'
+
+    - git fetch origin --prune
+    - if ! git ls-remote --exit-code . "origin/${TARGET_BRANCH}"; then
+        echo "Merge target branch ${TARGET_BRANCH} does not exist, please create it first." 1>&2;
+        exit 1;
+      fi
+    - if git ls-remote --exit-code . "origin/${SOURCE_BRANCH}"; then
+        echo "Merge source branch ${SOURCE_BRANCH} already exists, please delete it first." 1>&2;
+        exit 1;
+      fi
+
+    - GITLAB_TOKEN=${RELEASE_BOT_TOKEN} just prepare-release "$[[ inputs.version ]]"
+    - git status
+    - git diff
+    - git switch -c "${SOURCE_BRANCH}"
+    - git add .
+    - 'git commit -m "chore(release): prepare v$[[ inputs.version ]]"'
+    - git show
+    - GIT_BASE_URL=${CI_SERVER_PROTOCOL}://git:${RELEASE_BOT_TOKEN}@${CI_SERVER_FQDN}
+    - git remote add push_destination ${GIT_BASE_URL}/${CI_PROJECT_PATH}.git
+    - git push -f push_destination "${SOURCE_BRANCH}"
+    - glab auth login --hostname git.opentalk.dev --token "${RELEASE_BOT_TOKEN}"
+    - DESCRIPTION='Prepare release `v$[[ inputs.version ]]`'
+    - >
+      if [ "$[[ inputs.issue ]]" != "" ]; then
+        DESCRIPTION=${DESCRIPTION}\n\n"Closes #$[[ inputs.issue ]]";
+      fi
+    - >
+      glab mr create
+      --yes
+      --title "Prepare release v$[[ inputs.version ]] of ${CI_PROJECT_TITLE}"
+      --description 'Prepare release `v$[[ inputs.version ]]`'
+      --remove-source-branch
+      --related-issue="$[[ inputs.issue ]]"
+      --no-editor
+      --source-branch "${SOURCE_BRANCH}"
+      --target-branch "${TARGET_BRANCH}"
