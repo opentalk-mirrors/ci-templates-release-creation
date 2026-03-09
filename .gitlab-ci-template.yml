@@ -35,7 +35,7 @@ create-release-mr:
     - patch=$(echo $[[ inputs.version ]] | cut -d . -f 3)
 
     - SOURCE_BRANCH=prepare-v$[[ inputs.version ]]
-    - TARGET_BRANCH=release/v${major}.${minor}.x
+    - TARGET_BRANCH=${TARGET_BRANCH:-release/v${major}.${minor}.x}
     - 'echo Source branch: "${SOURCE_BRANCH}"'
     - 'echo Target branch: "${TARGET_BRANCH}"'
 
