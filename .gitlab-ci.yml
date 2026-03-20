@@ -43,7 +43,6 @@ build:
       --context $CI_PROJECT_DIR
       --dockerfile $CI_PROJECT_DIR/Containerfile
       $DESTINATION_ARGS
-      --build-arg GIT_CLIFF_REPO_URL="${GITLAB_BASE_URL}/opentalk/tools/git-cliff.git"
       --force
 
 push-and-sign:
